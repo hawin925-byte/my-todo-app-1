@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Day Pro</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4CAF50">
+
+<style>
+body{
+    margin:0;
+    font-family:Segoe UI;
+    background:url("https://images.unsplash.com/photo-1506744038136-46273834b3fb") center/cover;
+    height:100vh;
+    display:flex;
+    justify-content:center;
+}
+
+.app{
+    width:420px;
+    max-width:95%;
+    height:100vh;
+    backdrop-filter:blur(8px);
+    display:flex;
+    flex-direction:column;
+}
+
+.header{
+    color:white;
+    padding:20px;
+    font-size:26px;
+    display:flex;
+    justify-content:space-between;
+}
+
+.card{
+    background:rgba(255,255,255,0.85);
+    border-radius:18px 18px 0 0;
+    padding:15px;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+}
+
+.task{
+    background:white;
+    padding:12px;
+    border-radius:10px;
+    margin-bottom:8px;
+    display:flex;
+    justify-content:space-between;
+    cursor:grab;
+}
+
+.completed span{
+    text-decoration:line-through;
+    opacity:.6;
+}
+
+.controls{
+    display:flex;
+    margin-top:10px;
+}
+
+.controls input, select{
+    padding:10px;
+    border:none;
+    border-radius:10px;
+    margin-right:5px;
+}
+
+.controls button{
+    border:none;
+    background:#4CAF50;
+    color:white;
+    border-radius:10px;
+    padding:0 15px;
+    cursor:pointer;
+}
+
+.dark{
+    background:#1c1c1c;
+    color:white;
+}
+
+.dark .card{
+    background:rgba(0,0,0,0.6);
+}
+
+.install-btn{
+    position:fixed;
+    bottom:20px;
+    right:20px;
+    background:#4CAF50;
+    color:white;
+    padding:12px;
+    border-radius:50%;
+    display:none;
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<div class="header">
+My Day
+<button onclick="toggleTheme()">🌓</button>
+</div>
+
+<div class="card">
+
+<div id="taskList"></div>
+
+<div class="controls">
+<input id="taskInput" placeholder="New task">
+<input type="date" id="dueDate">
+<select id="category">
+<option>General</option>
+<option>Work</option>
+<option>Study</option>
+<option>Personal</option>
+</select>
+
+<button onclick="addTask()">+</button>
+<button onclick="voiceTask()">🎤</button>
+</div>
+
+</div>
+</div>
+
+<div class="install-btn" id="installBtn">⬇</div>
+
+<script>
+let tasks = JSON.parse(localStorage.getItem("tasks") || "[]");
+let lastDate = localStorage.getItem("lastDate");
+
+function checkDailyReset(){
+    let today = new Date().toDateString();
+    if(today !== lastDate){
+        tasks = tasks.filter(t=>!t.done);
+        localStorage.setItem("lastDate", today);
+    }
+}
+
+function save(){
+    localStorage.setItem("tasks", JSON.stringify(tasks));
+}
+
+function render(){
+    let list = document.getElementById("taskList");
+    list.innerHTML="";
+
+    tasks.forEach((t,i)=>{
+        let div=document.createElement("div");
+        div.className="task" + (t.done?" completed":"");
+        div.draggable=true;
+
+        div.innerHTML=`
+        <span>${t.text} (${t.category})<br>
+        <small>${t.date||""}</small></span>
+        <input type="checkbox" ${t.done?"checked":""}>
+        `;
+
+        div.querySelector("input").onclick=()=>{
+            t.done=!t.done;
+            if(t.date) scheduleNotification(t.text,t.date);
+            save();
+            render();
+        };
+
+        div.ondragstart=e=>e.dataTransfer.setData("i",i);
+        div.ondrop=e=>{
+            let from=e.dataTransfer.getData("i");
+            [tasks[from],tasks[i]]=[tasks[i],tasks[from]];
+            save(); render();
+        };
+        div.ondragover=e=>e.preventDefault();
+
+        list.appendChild(div);
+    });
+}
+
+function addTask(){
+    let text=document.getElementById("taskInput").value;
+    if(!text) return;
+
+    let date=document.getElementById("dueDate").value;
+    let cat=document.getElementById("category").value;
+
+    tasks.push({text, date, category:cat, done:false});
+
+    if(date) scheduleNotification(text,date);
+
+    document.getElementById("taskInput").value="";
+    save(); render();
+}
+
+function toggleTheme(){
+    document.body.classList.toggle("dark");
+}
+
+/* Voice Input */
+function voiceTask(){
+    let rec = new webkitSpeechRecognition();
+    rec.onresult = e=>{
+        document.getElementById("taskInput").value = e.results[0][0].transcript;
+    };
+    rec.start();
+}
+
+/* Notifications */
+function scheduleNotification(text,date){
+    if(Notification.permission !== "granted"){
+        Notification.requestPermission();
+    }
+
+    let due = new Date(date).getTime();
+    let delay = due - Date.now();
+
+    if(delay > 0){
+        setTimeout(()=>{
+            new Notification("Task Reminder",{ body:text });
+        },delay);
+    }
+}
+
+/* Install Prompt */
+let deferredPrompt;
+window.addEventListener("beforeinstallprompt", e=>{
+    e.preventDefault();
+    deferredPrompt=e;
+    document.getElementById("installBtn").style.display="block";
+});
+
+installBtn.onclick=()=>{
+    deferredPrompt.prompt();
+};
+
+/* Service Worker */
+if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("sw.js");
+}
+
+/* Optional Firebase Cloud Sync */
+/*
+import { initializeApp } from "firebase/app";
+const firebaseConfig = {
+  apiKey:"YOUR KEY",
+};
+initializeApp(firebaseConfig);
+*/
+
+checkDailyReset();
+render();
+</script>
+
+</body>
+</html>
